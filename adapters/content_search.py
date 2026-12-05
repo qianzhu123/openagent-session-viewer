@@ -200,7 +200,12 @@ def _hit(q: dict, text: str) -> bool:
     return q["literal"] in text
 
 
-def search_jsonl_dir(root: str, extractor, q: dict, limit: int = MAX_RESULTS):
+def search_jsonl_dir(root: str, extractor, q: dict, limit: int = MAX_RESULTS,
+                     source: str = ""):
+    """扫 root 下所有 .jsonl / .jsonl.zst(按 mtime 取最近的 MAX_FILES 个),返回命中会话列表。
+
+    source='codex' 时 sessionId 用文件名 UUID(与列表页同规则,fork 子会话不共用父 id)。
+    """
     """扫 root 下所有 .jsonl / .jsonl.zst(按 mtime 取最近的 MAX_FILES 个),返回命中会话列表。"""
     files = glob.glob(os.path.join(root, "**", "*.jsonl"), recursive=True)
     files += glob.glob(os.path.join(root, "**", "*.jsonl.zst"), recursive=True)
@@ -209,6 +214,10 @@ def search_jsonl_dir(root: str, extractor, q: dict, limit: int = MAX_RESULTS):
     by_session = {}
     for p in files:
         sid = os.path.splitext(os.path.splitext(os.path.basename(p))[0])[0]
+        if source == "codex":
+            # 与列表页同规则:文件名最后一段 UUID(fork 子会话不共用父线程 id)
+            from .codex import _sid_from_path
+            sid = _sid_from_path(p)
         hits = by_session.setdefault(sid, {"sessionId": sid, "filePath": p, "matches": []})
         for text in extractor(p):
             if not _hit(q, text):
@@ -285,7 +294,8 @@ def search(source: str, raw_query: str, limit: int = 50):
                                    _extract_claude_texts, q, limit)
     elif source == "codex":
         from .codex import ROOT
-        results = search_jsonl_dir(ROOT, _extract_codex_texts, q, limit)
+        results = search_jsonl_dir(ROOT, _extract_codex_texts, q, limit,
+                                   source="codex")
     elif source == "opencode":
         from .opencode import DB_PATH
         results = _search_sqlite_parts(DB_PATH, {"part": "part"}, q, limit)
