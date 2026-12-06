@@ -250,6 +250,8 @@
 
   document.querySelectorAll('.source-tab').forEach(btn => {
     btn.onclick = () => {
+      // codex 有专属界面:点击跳转独立页
+      if (btn.dataset.source === 'codex') { location.href = '/codex'; return; }
       if (state.source === btn.dataset.source) return;
       state.source = btn.dataset.source;
       onSourceChange();

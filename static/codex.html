@@ -5,21 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
     <title>Codex 会话</title>
-    <link rel="stylesheet" href="/codex.css?v=20261206a">
+    <link rel="stylesheet" href="/codex.css?v=20261206b">
 </head>
 <body>
     <div class="shell">
-        <!-- 左侧边栏:Projects 分组会话列表 -->
+        <!-- 左侧边栏:按项目分组的会话列表 -->
         <aside class="sidebar" id="sidebar">
-            <div class="side-top">
-                <div class="brand">
-                    <span class="brand-name">Codex</span>
-                    <span class="brand-sub">session viewer</span>
-                </div>
-                <button class="new-chat" id="new-chat-btn" type="button">
-                    <span class="nc-icon">✎</span> New chat
-                </button>
-            </div>
+            <div class="brand">Codex <span class="brand-sub">sessions</span></div>
             <div class="side-search">
                 <input id="search-input" type="text" placeholder="搜索会话…" autocomplete="off">
             </div>
@@ -47,7 +39,7 @@
             <div class="timeline" id="timeline">
                 <div class="welcome-block" id="welcome-block">
                     <div class="wb-brand">Codex</div>
-                    <div class="wb-hint">左侧选择一个会话查看完整时间线。支持新版 Codex Desktop 的 rollout 格式(含命令执行 / 文件改动 / MCP 调用)。</div>
+                    <div class="wb-hint">左侧选择一个会话查看完整时间线。支持新版 Codex Desktop 的 rollout 格式与 .zst 历史归档。</div>
                 </div>
                 <div class="messages" id="messages"></div>
             </div>
@@ -55,6 +47,6 @@
     </div>
 
     <div class="toast" id="toast"></div>
-    <script src="/codex.js?v=20261206a"></script>
+    <script src="/codex.js?v=20261206b"></script>
 </body>
 </html>

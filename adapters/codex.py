@@ -38,12 +38,26 @@ STATE_DB = os.path.expanduser("~/.codex/state_5.sqlite")
 
 
 def _files():
-    """sessions/ + archived_sessions/ 的全部 rollout JSONL(归档含 .jsonl.zst 的明文档跳过)。"""
+    """sessions/ + archived_sessions/ 的全部 rollout(JSONL 明文 + .zst 压缩归档)。"""
     out = []
     for root in (ROOT, ARCHIVE_ROOT):
         if os.path.isdir(root):
             out += glob.glob(os.path.join(root, "**", "*.jsonl"), recursive=True)
+            out += glob.glob(os.path.join(root, "**", "*.jsonl.zst"), recursive=True)
     return out
+
+
+def _open_text(path: str):
+    """明文 jsonl / zst 归档统一按文本行迭代打开(无 zstandard 时跳过 zst)。"""
+    if path.endswith(".zst"):
+        try:
+            import zstandard
+        except ImportError:
+            return None
+        raw = zstandard.ZstdDecompressor().stream_reader(open(path, "rb"))
+        import io
+        return io.TextIOWrapper(raw, encoding="utf-8", errors="replace")
+    return open(path, "r", encoding="utf-8", errors="replace")
 
 
 def _sid_from_path(path: str) -> str:
@@ -62,10 +76,11 @@ def _sid_from_path(path: str) -> str:
 
 
 def _norm_db_path(p: str) -> str:
-    """归一化 threads.rollout_path -> 磁盘可比较路径(剥 \\?\ 前缀)。"""
+    """归一化 threads.rollout_path -> 磁盘可比较路径(剥 \\?\ 前缀;.zst 归一化为明文名)。"""
     if p.startswith("\\\\?\\"):
         p = p[4:]
-    return os.path.normpath(p).lower() if p else ""
+    p = os.path.normpath(p).lower() if p else ""
+    return p[:-4] if p.endswith(".zst") else p
 
 
 def _thread_db_rows():
@@ -112,10 +127,13 @@ def _thread_rows_cached():
 
 
 def _read_meta(path: str) -> dict:
-    """读 session_meta 头(cwd/model);失败全空。只扫前几行。"""
+    """读 session_meta 头(cwd/model);失败全空。只扫前几行。zst 归档也支持。"""
     cwd, model = "", ""
     try:
-        with open(path, "r", encoding="utf-8", errors="replace") as f:
+        f = _open_text(path)
+        if f is None:
+            return {"cwd": "", "model": ""}
+        with f:
             for _ in range(10):
                 line = f.readline()
                 if not line:
@@ -203,16 +221,33 @@ class CodexAdapter(BaseAdapter):
 
     @staticmethod
     def _read_header(path: str):
-        """标题优先级:threads.name(DB) > threads.title > 首条 UserMessage > 文件名。"""
+        """标题优先级:threads.name(DB) > threads.title > 首条 UserMessage > 文件名。
+
+        cwd/model:DB 行(fork 子会话常无行)缺时回退文件内 session_meta。
+        """
         sid = _sid_from_path(path)
         dbrow = _thread_rows_cached().get(_norm_db_path(path), {})
         first_user = ""
+        meta = {"cwd": "", "model": ""}
         try:
-            with open(path, "r", encoding="utf-8", errors="replace") as f:
+            f = _open_text(path)
+            if f is None:
+                return {"title": "", "cwd": "", "model": "", "sid": sid, "_v": 3}
+            with f:
                 for _ in range(400):
                     line = f.readline()
                     if not line:
                         break
+                    if '"session_meta"' in line and not meta["cwd"]:
+                        try:
+                            ev = json.loads(line)
+                        except Exception:
+                            ev = None
+                        if ev and ev.get("type") == "session_meta":
+                            p = ev.get("payload", {})
+                            meta["cwd"] = p.get("cwd", "") or ""
+                            meta["model"] = (p.get("model_provider") or p.get("model") or "") or ""
+                            continue
                     if '"item_completed"' not in line:
                         continue
                     try:
@@ -229,21 +264,25 @@ class CodexAdapter(BaseAdapter):
         except Exception:
             pass
         title = dbrow.get("name") or dbrow.get("title") or first_user
-        return {"title": title, "cwd": dbrow.get("cwd", ""), "model": dbrow.get("model", ""),
-                "sid": sid, "_v": 2}
+        cwd = (dbrow.get("cwd", "") or meta["cwd"]).lstrip("?").lstrip("\\") \
+            if (dbrow.get("cwd", "") or meta["cwd"]).startswith("\\\\?\\") \
+            else (dbrow.get("cwd", "") or meta["cwd"])
+        return {"title": title, "cwd": cwd,
+                "model": dbrow.get("model", "") or meta["model"],
+                "sid": sid, "_v": 3}
 
     def _headers_cached(self, files: list) -> dict:
         """路径 -> 头信息,经 titleindex 缓存:只重读 mtime/size 变化过的文件。
 
-        缓存 schema v2(2026-12-06):sid 改为文件名 UUID(fork 子会话不再共用
-        父线程 id)+ 标题改从 UserMessage 提取。旧条目缺 _v 标记或 sid 与文件名
-        解算不一致时按失效处理,强制重读该文件。
+        缓存 schema v3(2026-12-06):sid 改为文件名 UUID(fork 子会话不再共用
+        父线程 id),cwd/model 增加文件内 session_meta 回退。旧条目 _v 不符或
+        sid 与文件名解算不一致时按失效处理,强制重读该文件。
         """
         name = "titleindex_codex.json"
         idx = cache_mod.read_cache(name)
         if isinstance(idx, dict):
             stale = [p for p, h in idx.items()
-                     if not isinstance(h, dict) or h.get("_v") != 2
+                     if not isinstance(h, dict) or h.get("_v") != 3
                      or h.get("sid") != _sid_from_path(p)]
             if stale:
                 for p in stale:
@@ -397,7 +436,10 @@ class CodexAdapter(BaseAdapter):
                     continue
                 messages.append(m)
 
-        with open(path, "r", encoding="utf-8", errors="replace") as f:
+        f = _open_text(path)
+        if f is None:
+            return {"session": sess, "messages": []}
+        with f:
             for line in f:
                 line = line.strip()
                 if not line:
@@ -442,6 +484,12 @@ class CodexAdapter(BaseAdapter):
                             if ct in ("input_text", "output_text", "text"):
                                 if role == "user" and tx.startswith("<"):
                                     # <environment_context>/<send_user_message...> 等包装噪声
+                                    continue
+                                if role == "assistant" and tx.lstrip().startswith(
+                                        ("**当前任务**", "## Current Progress", "## 当前进展",
+                                         "**当前进展**", "## Active task")):
+                                    # 上下文压缩交接摘要(compaction handoff),折叠展示
+                                    parts.append(Part(type="summary", text=tx).__dict__)
                                     continue
                                 parts.append(Part(type="text", text=tx).__dict__)
                         if parts:
@@ -516,7 +564,7 @@ class CodexAdapter(BaseAdapter):
 
 def _read_meta_id_fast(path: str, want: str) -> bool:
     try:
-        with open(path, "r", encoding="utf-8", errors="replace") as f:
+        with _open_text(path) as f:
             for _ in range(5):
                 line = f.readline()
                 if not line:
