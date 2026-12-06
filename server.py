@@ -110,15 +110,18 @@ class Handler(BaseHTTPRequestHandler):
     def _static(self, path):
         names = {"": "index.html", "/": "index.html",
                  "/index.html": "index.html", "/app.js": "app.js",
-                 "/style.css": "style.css"}
+                 "/style.css": "style.css",
+                 "/codex": "codex.html", "/codex/": "codex.html",
+                 "/codex.html": "codex.html",
+                 "/codex.js": "codex.js", "/codex.css": "codex.css"}
         name = names.get(path)
         if not name:
             return False
         full = os.path.join(STATIC_DIR, name)
         if not os.path.exists(full):
             return False
-        ctype = "text/html" if name.endswith(".html") else (
-            "text/javascript" if name.endswith(".js") else "text/css")
+        ctype = ("text/html" if name.endswith(".html") else
+                 "text/javascript" if name.endswith(".js") else "text/css")
         with open(full, "rb") as f:
             body = f.read()
         self.send_response(200)
@@ -135,9 +138,14 @@ class Handler(BaseHTTPRequestHandler):
         path = u.path
         # SPA 前端路由
         if path.startswith("/session/") or path in ("", "/", "/index.html",
-                                                     "/app.js", "/style.css"):
+                                                    "/app.js", "/style.css",
+                                                    "/codex", "/codex/",
+                                                    "/codex.html", "/codex.js",
+                                                    "/codex.css") \
+                or path.startswith("/codex/"):
             if not self._static(path):
-                self._static("")
+                # /codex/<id> 深路由回 codex 页;其余回工作台首页
+                self._static("/codex/" if path.startswith("/codex/") else "")
             return
         try:
             if path == "/api/health":

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
+    <title>Codex 会话</title>
+    <link rel="stylesheet" href="/codex.css?v=20261206a">
+</head>
+<body>
+    <div class="shell">
+        <!-- 左侧边栏:Projects 分组会话列表 -->
+        <aside class="sidebar" id="sidebar">
+            <div class="side-top">
+                <div class="brand">
+                    <span class="brand-name">Codex</span>
+                    <span class="brand-sub">session viewer</span>
+                </div>
+                <button class="new-chat" id="new-chat-btn" type="button">
+                    <span class="nc-icon">✎</span> New chat
+                </button>
+            </div>
+            <div class="side-search">
+                <input id="search-input" type="text" placeholder="搜索会话…" autocomplete="off">
+            </div>
+            <div class="session-tree" id="session-tree">
+                <div class="empty-state">加载中…</div>
+            </div>
+            <div class="side-foot">
+                <button class="side-btn" id="refresh-btn" type="button" title="重新扫描">↻ 刷新</button>
+                <a class="side-btn" href="/" title="回到多智能体工作台">⌂ 工作台</a>
+            </div>
+        </aside>
+
+        <!-- 主区:会话时间线 -->
+        <main class="main">
+            <header class="conv-header" id="conv-header">
+                <button class="icon-btn" id="toggle-sidebar" type="button" title="收起/展开侧栏">☰</button>
+                <div class="conv-title" id="conv-title">选择一个会话</div>
+                <div class="conv-meta" id="conv-meta"></div>
+                <label class="show-reasoning" title="显示/隐藏思考内容">
+                    <input type="checkbox" id="show-reasoning-chk">思考
+                </label>
+                <button class="resume-btn" id="resume-btn" type="button" title="复制恢复命令 (codex resume <id>)">⧉ resume</button>
+            </header>
+
+            <div class="timeline" id="timeline">
+                <div class="welcome-block" id="welcome-block">
+                    <div class="wb-brand">Codex</div>
+                    <div class="wb-hint">左侧选择一个会话查看完整时间线。支持新版 Codex Desktop 的 rollout 格式(含命令执行 / 文件改动 / MCP 调用)。</div>
+                </div>
+                <div class="messages" id="messages"></div>
+            </div>
+        </main>
+    </div>
+
+    <div class="toast" id="toast"></div>
+    <script src="/codex.js?v=20261206a"></script>
+</body>
+</html>
